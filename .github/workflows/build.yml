@@ -41,9 +41,12 @@ jobs:
       - name: Smoke test
         shell: pwsh
         run: |
-          $exe = "dist\UpsGuard.exe"
-          ./$exe --once
-          if ($LASTEXITCODE -ne 0) { throw "--once 退出码 $LASTEXITCODE" }
+          # 注意：UpsGuard.exe 是 GUI 子系统（winexe），pwsh 直接调用不会等待，
+          # $LASTEXITCODE 为 $null，必须用 Start-Process -Wait 才能拿到真实退出码。
+          $exe = (Resolve-Path "dist\UpsGuard.exe").Path
+          $p = Start-Process -FilePath $exe -ArgumentList '--once' -Wait -PassThru -NoNewWindow
+          Write-Host "`n--once exit = $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "--once 退出码 $($p.ExitCode)" }
           $v = (Get-Item $exe).VersionInfo.FileVersion
           Write-Host "FileVersion = $v"
           Get-ChildItem dist | Format-Table Name, Length
