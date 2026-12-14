@@ -7,9 +7,19 @@
 ![deps](https://img.shields.io/badge/dependencies-zero-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
-![界面截图](docs/screenshot.png)
+![界面截图](docs/screenshot-v3.png)
+
+## 下载即用
+
+| 入口 | 说明 |
+|---|---|
+| **绿色 exe（推荐）** | 到 [Releases](../../releases/latest) 下载 `UpsGuard-Portable-3.0.1.zip`（约 48 KB），解压双击 `UpsGuard.exe` 即可。单文件 83 KB，免安装、免 .NET SDK，目标机只需要系统自带的 .NET Framework 4.8（Win10 1903+ / Win11 内置） |
+| **源码运行（PowerShell 版）** | 克隆仓库后双击 `Start-UpsGuard.cmd`。零依赖，系统自带 PowerShell 就能跑 |
+
+两个形态**协议完全兼容**：同一份 `config.json`、同一套日志、同一个单实例锁，可以混用，谁先拿到锁谁当守护。
 
 > 📖 **完整操作手册（所有按钮、开关、参数、排错）**：[docs/OPERATIONS.md](docs/OPERATIONS.md)
+> 📦 **绿色版形态表、迁移流程、DPI 取舍**：[docs/GREEN-EXE.md](docs/GREEN-EXE.md)
 
 ---
 
@@ -42,12 +52,32 @@
 | **单实例保护** | 命名互斥体，托盘程序和计划任务同时存在也不会互相打架 |
 | **托盘常驻** | WinForms 界面：实时状态、倒计时横幅、设置项、日志预览、开机自启开关 |
 | **中文日志** | `logs\upsguard.log`，带时间戳，超过 2 MB 自动滚动 |
+| **单文件绿色版** | v3.0.0 起提供 C# WinForms 版：一个 83 KB 的 exe 集成窗口/无头守护/安装卸载/演练全形态，内存约 41 MB（PS 托盘版 135 MB） |
 
 ---
 
-## 两种用法
+## 三种用法
 
-### 方式 A：托盘软件（推荐日常使用）
+### 方式 A：绿色 exe（推荐，免安装）
+
+解压 `UpsGuard-Portable-3.0.1.zip` 后：
+
+- 双击 `UpsGuard.exe` → 托盘窗口，实时显示市电/电量/续航，断电弹倒计时横幅，可点"立即取消"；
+- 双击 `安装开机守护.cmd` → 注册成 SYSTEM 计划任务（开机即启动，未登录也生效，UAC 一次）；
+- 双击 `查看守护状态.cmd` / `卸载开机守护.cmd` → 查状态 / 卸干净。
+
+命令行等价（一个 exe 全覆盖，详见 [docs/GREEN-EXE.md](docs/GREEN-EXE.md)）：
+
+```powershell
+UpsGuard.exe --once            # 只读自检，绝不关机
+UpsGuard.exe --status          # 守护是否在跑（心跳 / 日志 / 会话0进程）
+UpsGuard.exe --drill           # 20 秒断电演练，全程 DryRun
+UpsGuard.exe --cancel          # 取消本次自动关机
+UpsGuard.exe --install         # 注册 SYSTEM 计划任务（自动提权）
+UpsGuard.exe --uninstall       # 卸载
+```
+
+### 方式 B：PowerShell 托盘软件
 
 双击 **`Start-UpsGuard.cmd`**，右下角出现托盘图标，主界面如下：
 
@@ -61,7 +91,7 @@
 
 > 不需要管理员权限 —— 关机由当前用户调用 `shutdown` 即可。
 
-### 方式 B：命令行 / 计划任务（无人值守）
+### 方式 C：命令行 / 计划任务（无人值守，PowerShell 版）
 
 适合"开机就守护、锁屏也守护、根本不想要窗口"的场景。**双击 `Install-UpsGuard.cmd` 即可**：
 
@@ -81,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File .\src\UpsGuard.Cli.ps1 -Status
 ```
 
 ```
-  UpsGuard v2.1.2 守护状态
+  UpsGuard v2.1.6 守护状态
   ----------------------------------------
   守护     : 运行中（心跳 12 秒前）
   计划任务 : 不可见（若以 SYSTEM 注册属正常）
@@ -145,9 +175,11 @@ powershell -ExecutionPolicy Bypass -File .\src\UpsGuard.Cli.ps1 -SimulateBattery
 
 ## 界面
 
-断电倒计时状态（横幅变橙、状态变红、`立即取消` 可用）：
+断电倒计时状态（横幅变橙、守护状态变红、`立即取消` 由灰变可点）：
 
-![断电倒计时](docs/screenshot-alert.png)
+![断电倒计时](docs/screenshot-v3-alert.png)
+
+PowerShell 版的界面长得一样，截图见 [docs/OPERATIONS.md](docs/OPERATIONS.md)。
 
 ---
 
@@ -200,14 +232,16 @@ Win10 1909 / 16 GB 内存，用内置 `-Benchmark` 采样 20~30 秒：
 
 | 形态 | 工作集 | 私有内存 | CPU（单核占比） | 线程 / 句柄 |
 |---|---|---|---|---|
+| **绿色 exe：托盘窗口（v3.0.1）** | **41 MB** | 32 MB | ≈ 0%（8 秒 0.05 s） | 15 / 370 |
 | 命令行守护（5 秒轮询） | 67 MB | 62 MB | ≈ 0%（30 秒内 < 10 ms） | 12 / 569 |
-| 托盘程序（GUI 常驻） | 135 MB | 113 MB | ≈ 0.5%（20 秒 0.09 s） | 29 / 727 |
+| PowerShell 托盘程序（GUI 常驻） | 135 MB | 113 MB | ≈ 0.5%（20 秒 0.09 s） | 29 / 727 |
 | 对照：裸 PowerShell 5.1 | 64 MB | 60 MB | — | 23 |
 
-结论：**守护逻辑本身只比裸 PowerShell 多约 3 MB**，重的是托盘版背后的 WinForms/PowerShell 宿主。想最省就用命令行版（67 MB），代价是没有界面。
+结论：**C# 版的常驻开销只有 PowerShell 托盘版的三分之一**，界面和日志区一样不少。
 
 ```powershell
 # 自己复核
+.\dist\UpsGuard.exe --benchmark 8                                              # 结果写 dist\logs\benchmark-exe.txt
 powershell -ExecutionPolicy Bypass -File .\src\UpsGuard.Gui.ps1 -Benchmark 20   # 结果写 logs\benchmark-gui.txt
 ```
 
@@ -223,7 +257,12 @@ powershell -ExecutionPolicy Bypass -File .\src\UpsGuard.Gui.ps1 -Benchmark 20   
 | Windows Home 版 | ✅ 可用；只是没有 `msg.exe`，通知降级为 Toast 或仅日志 |
 | Modern Standby（S0ix）机型 | ✅ 可用，本机就是 S0 机型（无 S1/S2/S3） |
 
-运行前提：PowerShell 5.1（Win10/11 自带）或 7.x + .NET Framework 4.x（WinForms 依赖，系统自带）。不需要 Python / Node / 常驻管理员权限。
+运行前提：
+
+- **绿色 exe**：Windows 10 1903+ / 11，系统自带 .NET Framework 4.8（Release ≥ 528040）。不需要 PowerShell、不需要安装运行时。
+- **PowerShell 版**：PowerShell 5.1（Win10/11 自带）或 7.x + .NET Framework 4.x（WinForms 依赖，系统自带）。
+
+两条路都不需要 Python / Node / 常驻管理员权限。
 
 ---
 
@@ -295,7 +334,7 @@ stateDiagram-v2
 
 ## Roadmap
 
-- [ ] 打包为免 PowerShell 的单文件 `.exe`（GitHub Actions 构建 .NET WinForms 版）
+- [x] 打包为免 PowerShell 的单文件 `.exe`（v3.0.0 完成，v3.0.1 修好高 DPI 裁切；GitHub Actions 自动构建、打 tag 自动发 Release）
 - [ ] 改用事件驱动 `SystemEvents.PowerModeChanged`，去掉轮询、响应更快更省电
 - [ ] 关机前钩子：自动保存/关闭指定程序（如虚拟机、数据库）
 - [ ] 断电事件 Webhook / 邮件 / 企业微信通知
@@ -308,26 +347,48 @@ stateDiagram-v2
 
 ```
 ups-guard/
-├─ Start-UpsGuard.cmd        双击启动托盘程序（无控制台窗口）
+├─ Start-UpsGuard.cmd        双击启动 PowerShell 托盘程序（无控制台窗口）
 ├─ Test-UpsGuard.cmd         双击演练（绝不真关机）
 ├─ Cancel-UpsGuard.cmd       双击取消本次自动关机
 ├─ Apply-PowerPolicy.cmd     以管理员应用睡眠/休眠策略
-├─ Install-UpsGuard.cmd      双击安装开机计划任务（先弹说明再提权）
+├─ Install-UpsGuard.cmd      双击安装开机计划任务（PS 版，先弹说明再提权）
 ├─ Uninstall-UpsGuard.cmd    双击卸载
 ├─ Status-UpsGuard.cmd       双击查看守护是否在跑（心跳 / 日志 / 会话0进程）
 ├─ Switch-To-TrayMode.cmd    一键从计划任务切到托盘模式（提权卸载 → 开窗口 → 自启）
+├─ 上传到GitHub.cmd          一键把仓库推到远端（自动带本地代理）
 ├─ Install-UpsGuard.ps1      安装/卸载脚本本体（支持 -DryRun / -NoPrompt）
 ├─ config.json               正式配置
 ├─ config.demo.json          演练配置（10 秒宽限期）
-├─ src/
+├─ src/                      PowerShell 版
 │  ├─ UpsGuard.Core.ps1      核心：电源检测 / 状态机 / 配置 / 日志 / 通知
 │  ├─ UpsGuard.Cli.ps1       命令行守护（计划任务入口）
 │  └─ UpsGuard.Gui.ps1       WinForms 托盘程序
-├─ docs/                     截图 + 操作手册（OPERATIONS.md）
-└─ logs/                     运行日志（自动创建）
+├─ csharp/                   C# 绿色版（v3.x）
+│  ├─ UpsGuard.cs            单文件源码：Native / Engine / MainForm / Installer
+│  ├─ AssemblyInfo.cs        版本与产品信息
+│  ├─ UpsGuard.manifest      DPI 声明与执行级别
+│  ├─ UpsGuard.ico           6~7 档尺寸图标（make-icon.ps1 生成）
+│  ├─ build.cmd              调系统自带 csc 编译到 dist\UpsGuard.exe
+│  ├─ make-icon.ps1          程序化绘制图标
+│  ├─ pack-portable.ps1      打绿色包（目录 + zip）
+│  └─ packaging/             绿色包模板（默认配置 / 使用说明 / 三个启动器）
+├─ tests/                    回归测试与截图工具
+│  ├─ Test-UpsGuard.ps1      24 条可失败断言，TEMP 沙箱运行
+│  ├─ Restart-UpsGuardTask.ps1  提权重启在役任务（schtasks）
+│  └─ capture-live.ps1       PrintWindow 实机抓图
+├─ .github/workflows/build.yml  CI：编译 + 打包 + tag 自动发 Release
+├─ docs/                     截图 + 操作手册 + 绿色版手册
+└─ logs/                     运行日志（自动创建，不入库）
 ```
 
 ## 开发与测试
+
+构建绿色 exe（不需要 .NET SDK，用系统自带 csc）：
+
+```cmd
+csharp\build.cmd            :: -> dist\UpsGuard.exe
+csharp\pack-portable.ps1    :: -> dist\UpsGuard-Portable\ + dist\UpsGuard-Portable-<版本>.zip
+```
 
 无头自检（不开界面、不关机）：
 
@@ -340,6 +401,14 @@ powershell -ExecutionPolicy Bypass -File .\src\UpsGuard.Gui.ps1 -SelfTest
 
 # 界面离屏渲染成 PNG（用于截图/改版后检查布局）
 powershell -ExecutionPolicy Bypass -File .\src\UpsGuard.Gui.ps1 -RenderPreview .\docs\screenshot.png
+.\dist\UpsGuard.exe --preview .\docs\screenshot-v3.png            # 正常态
+.\dist\UpsGuard.exe --preview .\docs\screenshot-v3-alert.png --alert  # 断电态
+```
+
+回归测试（24 条断言，在 TEMP 沙箱里跑，不碰在役配置）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tests\Test-UpsGuard.ps1
 ```
 
 写脚本时注意：**PowerShell 5.1 读取无 BOM 的 UTF-8 `.ps1` 会把中文变成乱码**，所有 `.ps1` 请保存为 *UTF-8 with BOM*（`.cmd` 反而要保持纯 ASCII）。

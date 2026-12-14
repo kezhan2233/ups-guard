@@ -1,0 +1,21 @@
+{
+  "PollIntervalSeconds": 5,
+  "DelayBeforeShutdownSeconds": 120,
+  "ShutdownCountdownSeconds": 30,
+  "BatteryThresholdPercent": 20,
+  "Action": "Shutdown",
+  "ForceCloseApps": true,
+  "Notify": true,
+  "KeepAwakeWhileOnBattery": true,
+  "AutoStart": false,
+  "ManageSleepSettings": false,
+  "DisableHibernate": false,
+  "PowerBackupStandbyAC": -1,
+  "PowerBackupStandbyDC": -1,
+  "PowerBackupHibIdleAC": -1,
+  "PowerBackupHibIdleDC": -1,
+  "PowerBackupHibEnabled": -1,
+  "DryRun": false,
+  "LogFile": "logs\\upsguard.log",
+  "LogMaxSizeKB": 2048
+}

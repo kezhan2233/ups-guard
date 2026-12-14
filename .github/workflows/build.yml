@@ -1,0 +1,68 @@
+name: build
+
+# 用系统自带的 csc.exe 编译，不需要 .NET SDK、不装任何依赖。
+# push 到 main：编译 + 打包 + 上传 artifact（保留 90 天）
+# push tag v* ：额外自动创建 GitHub Release，挂上 exe 与绿色包 zip
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        shell: cmd
+        run: |
+          echo === csc ===
+          "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /? | findstr /i "version"
+          echo === dotnet framework release key ===
+          reg query "HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" /v Release
+
+      - name: Build exe
+        shell: cmd
+        run: csharp\build.cmd
+
+      - name: Pack portable zip
+        shell: pwsh
+        run: ./csharp/pack-portable.ps1
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $exe = "dist\UpsGuard.exe"
+          ./$exe --once
+          if ($LASTEXITCODE -ne 0) { throw "--once 退出码 $LASTEXITCODE" }
+          $v = (Get-Item $exe).VersionInfo.FileVersion
+          Write-Host "FileVersion = $v"
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UpsGuard-portable
+          path: |
+            dist/UpsGuard.exe
+            dist/UpsGuard-Portable-*.zip
+          retention-days: 90
+
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/UpsGuard.exe
+            dist/UpsGuard-Portable-*.zip
+          generate_release_notes: true
+          fail_on_unmatched_files: true
