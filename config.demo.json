@@ -1,0 +1,13 @@
+{
+  "PollIntervalSeconds": 1,
+  "DelayBeforeShutdownSeconds": 10,
+  "ShutdownCountdownSeconds": 5,
+  "BatteryThresholdPercent": 5,
+  "Action": "Shutdown",
+  "ForceCloseApps": true,
+  "Notify": true,
+  "KeepAwakeWhileOnBattery": false,
+  "DryRun": true,
+  "LogFile": "logs\\upsguard-demo.log",
+  "LogMaxSizeKB": 512
+}

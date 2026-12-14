@@ -1,0 +1,28 @@
+# 运行产物，不入库
+logs/
+*.log
+cancel.flag
+config.dirty
+config.json.bak
+
+# 编译产物与分发包（发布走 GitHub Releases，不进源码树）
+dist/
+csharp/*.exe
+csharp/*.pdb
+csharp/obj/
+
+# 本地回滚备份
+backup/
+
+# 测试与预览产物（可随时重新生成）
+tests/*.png
+tests/*.txt
+tests/*.xml
+tests/.out.txt
+tests/.err.txt
+
+# 系统垃圾
+Thumbs.db
+desktop.ini
+.DS_Store
+*.tmp
