@@ -8,6 +8,7 @@
   "Notify": true,
   "KeepAwakeWhileOnBattery": true,
   "AutoStart": false,
+  "SilentStart": true,
   "ManageSleepSettings": false,
   "DisableHibernate": false,
   "PowerBackupStandbyAC": -1,

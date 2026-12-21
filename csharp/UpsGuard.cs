@@ -1,4 +1,4 @@
-﻿// UpsGuard v3.0.1 —— 单文件绿色版（.NET Framework 4.8 / WinForms）
+﻿// UpsGuard v3.1.0 —— 单文件绿色版（.NET Framework 4.8 / WinForms）
 // 构建：csharp\build.cmd（系统自带 csc，零依赖、零安装）
 // 形态：双击=托盘窗口；--guard=无头守护（计划任务）；--install/--uninstall=计划任务；
 //       --once/--status/--cancel/--drill/--power-apply/--power-restore=命令行工具
@@ -87,7 +87,7 @@ namespace UpsGuard
     {
         public static readonly string[] Keys = new string[] {
             "PollIntervalSeconds","DelayBeforeShutdownSeconds","ShutdownCountdownSeconds","BatteryThresholdPercent",
-            "Action","ForceCloseApps","Notify","KeepAwakeWhileOnBattery","AutoStart","ManageSleepSettings","DisableHibernate",
+            "Action","ForceCloseApps","Notify","KeepAwakeWhileOnBattery","AutoStart","SilentStart","ManageSleepSettings","DisableHibernate",
             "PowerBackupStandbyAC","PowerBackupStandbyDC","PowerBackupHibIdleAC","PowerBackupHibIdleDC","PowerBackupHibEnabled",
             "DryRun","LogFile","LogMaxSizeKB"
         };
@@ -96,7 +96,7 @@ namespace UpsGuard
             return new Dictionary<string, object> {
                 { "PollIntervalSeconds", 5 }, { "DelayBeforeShutdownSeconds", 120 }, { "ShutdownCountdownSeconds", 30 },
                 { "BatteryThresholdPercent", 20 }, { "Action", "Shutdown" }, { "ForceCloseApps", true }, { "Notify", true },
-                { "KeepAwakeWhileOnBattery", true }, { "AutoStart", false }, { "ManageSleepSettings", false },
+                { "KeepAwakeWhileOnBattery", true }, { "AutoStart", false }, { "SilentStart", true }, { "ManageSleepSettings", false },
                 { "DisableHibernate", false }, { "PowerBackupStandbyAC", -1 }, { "PowerBackupStandbyDC", -1 },
                 { "PowerBackupHibIdleAC", -1 }, { "PowerBackupHibIdleDC", -1 }, { "PowerBackupHibEnabled", -1 },
                 { "DryRun", false }, { "LogFile", "logs\\upsguard.log" }, { "LogMaxSizeKB", 2048 }
@@ -191,7 +191,7 @@ namespace UpsGuard
                 }
                 cfg[r.Key] = v;
             }
-            string[] boolKeys = new string[] { "ForceCloseApps", "Notify", "KeepAwakeWhileOnBattery", "AutoStart", "ManageSleepSettings", "DisableHibernate", "DryRun" };
+            string[] boolKeys = new string[] { "ForceCloseApps", "Notify", "KeepAwakeWhileOnBattery", "AutoStart", "SilentStart", "ManageSleepSettings", "DisableHibernate", "DryRun" };
             foreach (string k in boolKeys) cfg[k] = Bool(cfg, k);
             string action = Str(cfg, "Action");
             if (action != "Shutdown" && action != "Hibernate")
@@ -283,7 +283,7 @@ namespace UpsGuard
 
     internal static class Engine
     {
-        public const string Version = "3.0.1";
+        public const string Version = "3.1.0";
         public const string MutexName = "Global\\UpsGuard_SingleInstance";
         public static string Root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
 
@@ -749,7 +749,7 @@ namespace UpsGuard
         Button btnCancelNow, btnSave, btnDrill, btnOpenLog, btnHide, btnApplyPower;
         NumericUpDown numDelay, numCountdown, numThreshold, numPoll;
         ComboBox cboAction;
-        CheckBox chkForce, chkAwake, chkNotify, chkSleepGuard, chkNoHibernate, chkAuto;
+        CheckBox chkForce, chkAwake, chkNotify, chkSleepGuard, chkNoHibernate, chkAuto, chkSilent;
         RichTextBox txtLog;
         NotifyIcon tray;
         ContextMenuStrip menu;
@@ -759,6 +759,7 @@ namespace UpsGuard
         DateTime lastStep = DateTime.MinValue, lastLogView = DateTime.MinValue;
         DateTime? drillUntil; Dictionary<string, object> drillCfg;
         bool exiting;
+        bool startSilent;
         ToolTip tip = new ToolTip();
 
         static readonly Color Gray = Color.FromArgb(130, 138, 150);
@@ -767,9 +768,9 @@ namespace UpsGuard
         static readonly Color Red = Color.FromArgb(214, 69, 65);
         static readonly Color Orange = Color.FromArgb(200, 120, 20);
 
-        public MainForm(Dictionary<string, object> cfg, UgRuntime rt, string cfgPath, bool preview)
+        public MainForm(Dictionary<string, object> cfg, UgRuntime rt, string cfgPath, bool preview, bool silent = false)
         {
-            Config = cfg; Rt = rt; ConfigPath = cfgPath; PreviewMode = preview;
+            Config = cfg; Rt = rt; ConfigPath = cfgPath; PreviewMode = preview; startSilent = silent;
             BuildUi();
             BuildTray();
             timer = new System.Windows.Forms.Timer();
@@ -910,6 +911,7 @@ namespace UpsGuard
             chkSleepGuard = Check(gs, 0, "勾选=电池供电时禁用睡眠/休眠（推荐，防无人值守睡死）", Cfg.Bool(Config, "ManageSleepSettings"), 1);
             chkNoHibernate = Check(gs, 1, "勾选=禁用系统休眠（省 hiberfil.sys，与“休眠”动作冲突）", Cfg.Bool(Config, "DisableHibernate"), 1);
             chkAuto = Check(gs, 2, "勾选=开机自动启动（登录后驻留托盘）", GetAutoStart(), 1);
+            chkSilent = Check(gs, 3, "勾选=开机静默启动（只驻留托盘，不弹出本窗口）", Cfg.Bool(Config, "SilentStart"), 1);
             btnApplyPower = new Button();
             btnApplyPower.Text = "应用电源策略"; btnApplyPower.Size = new Size(110, 27); btnApplyPower.FlatStyle = FlatStyle.System;
             btnApplyPower.Anchor = AnchorStyles.Right;
@@ -918,6 +920,7 @@ namespace UpsGuard
             tip.SetToolTip(chkSleepGuard, "勾选后把「电池供电时的待机/休眠超时」写成 0（从不）；取消勾选会还原首次修改前备份的原值。");
             tip.SetToolTip(chkNoHibernate, "勾选执行 powercfg /h off 并删除 C:\\hiberfil.sys；取消勾选会 powercfg /h on 还原。");
             tip.SetToolTip(chkAuto, "写 HKCU\\...\\Run，登录后自动拉起托盘程序，不需要管理员。移动目录后会自动修正路径。");
+            tip.SetToolTip(chkSilent, "配合「开机自动启动」使用：开机时由登录自启拉起后只在右下角托盘区显示图标，不弹出主窗口；双击托盘图标才打开窗口。手动双击 UpsGuard.exe 不受影响，仍会正常开窗口。");
             tip.SetToolTip(btnApplyPower, "把上面的睡眠/休眠开关真正写进系统电源计划，会弹 UAC 要管理员权限。");
             grpSys.Controls.Add(gs);
             root.Controls.Add(grpSys, 0, 4);
@@ -1022,7 +1025,7 @@ namespace UpsGuard
             miDrill.Click += delegate { StartDrill(); };
             miCancel.Click += delegate { RequestCancel(); };
             miLog.Click += delegate { OpenLog(); };
-            miAuto.Click += delegate { SetAutoStart(miAuto.Checked); chkAuto.Checked = miAuto.Checked; };
+            miAuto.Click += delegate { SetAutoStart(miAuto.Checked, chkSilent.Checked); chkAuto.Checked = miAuto.Checked; };
             miExit.Click += delegate { exiting = true; timer.Stop(); tray.Visible = false; Close(); };
             tray.DoubleClick += delegate { ShowWindow(); };
         }
@@ -1053,19 +1056,24 @@ namespace UpsGuard
             }
             catch { return false; }
         }
-        public static void SetAutoStart(bool enable)
+        public static void SetAutoStart(bool enable, bool silent)
         {
             try
             {
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey))
                 {
-                    if (enable) k.SetValue("UpsGuard", "\"" + Application.ExecutablePath + "\"");
+                    if (enable) k.SetValue("UpsGuard", AutoStartCommand(silent));
                     else k.DeleteValue("UpsGuard", false);
                 }
             }
             catch { }
         }
-        public static void HealAutoStartPath()
+        // 开机自启命令行：带 --silent 时登录拉起后只驻留托盘，不弹出主窗口
+        public static string AutoStartCommand(bool silent)
+        {
+            return "\"" + Application.ExecutablePath + "\"" + (silent ? " --silent" : "");
+        }
+        public static void HealAutoStartPath(bool silent)
         {
             try
             {
@@ -1074,7 +1082,7 @@ namespace UpsGuard
                     if (k == null) return;
                     object v = k.GetValue("UpsGuard");
                     if (v == null) return;
-                    string want = "\"" + Application.ExecutablePath + "\"";
+                    string want = AutoStartCommand(silent);
                     if (Convert.ToString(v) != want) k.SetValue("UpsGuard", want);
                 }
             }
@@ -1134,6 +1142,7 @@ namespace UpsGuard
                 || Cfg.Bool(Config, "DisableHibernate") != chkNoHibernate.Checked;
             Config["ManageSleepSettings"] = chkSleepGuard.Checked;
             Config["DisableHibernate"] = chkNoHibernate.Checked;
+            Config["SilentStart"] = chkSilent.Checked;
             // 合并磁盘 PowerBackup*，防止内存旧值覆盖提权子进程写入的备份
             try
             {
@@ -1146,7 +1155,7 @@ namespace UpsGuard
             {
                 Cfg.Save(Config, ConfigPath);
                 try { File.WriteAllText(Path.Combine(Engine.Root, "config.dirty"), DateTime.Now.ToString("s"), Encoding.ASCII); } catch { }
-                SetAutoStart(chkAuto.Checked);
+                SetAutoStart(chkAuto.Checked, chkSilent.Checked);
                 miAuto.Checked = chkAuto.Checked;
                 Log.Write(Rt.LogPath, "INFO", string.Format("配置已更新：宽限期 {0}s / 倒计时 {1}s / 阈值 {2}% / 动作 {3}",
                     Cfg.Int(Config, "DelayBeforeShutdownSeconds"), Cfg.Int(Config, "ShutdownCountdownSeconds"),
@@ -1200,6 +1209,7 @@ namespace UpsGuard
             chkNotify.Checked = Cfg.Bool(Config, "Notify");
             chkSleepGuard.Checked = Cfg.Bool(Config, "ManageSleepSettings");
             chkNoHibernate.Checked = Cfg.Bool(Config, "DisableHibernate");
+            chkSilent.Checked = Cfg.Bool(Config, "SilentStart");
         }
 
         void OnFormClosing(object sender, FormClosingEventArgs e)
@@ -1207,7 +1217,9 @@ namespace UpsGuard
             bool systemClose = e.CloseReason == CloseReason.WindowsShutDown
                 || e.CloseReason == CloseReason.TaskManagerClosing
                 || e.CloseReason == CloseReason.ApplicationExitCall;
-            if (!exiting && !systemClose)
+            bool hide = !exiting && !systemClose;
+            try { Log.Write(Rt.LogPath, "INFO", "窗口关闭请求：原因=" + e.CloseReason + " exiting=" + exiting + " → " + (hide ? "最小化到托盘" : "退出"), Rt.LogMaxKB, false); } catch { }
+            if (hide)
             {
                 e.Cancel = true;
                 Hide();
@@ -1360,7 +1372,8 @@ namespace UpsGuard
         {
             if (!Rt.GuardActive)
             {
-                Balloon("UpsGuard", "检测到另一个实例已在守护，本窗口仅用于修改配置。", ToolTipIcon.Warning);
+                // 静默启动时不弹气泡提醒，避免每次开机都打扰；状态在托盘菜单/窗口里都能看到
+                if (!startSilent) Balloon("UpsGuard", "检测到另一个实例已在守护，本窗口仅用于修改配置。", ToolTipIcon.Warning);
                 btnDrill.Enabled = false; miDrill.Enabled = false;
                 tip.SetToolTip(btnDrill, "当前由系统级守护负责，本窗口仅显示。如需演练请先卸载计划任务，或用 --drill。");
             }
@@ -1485,6 +1498,9 @@ namespace UpsGuard
         static int Main(string[] args)
         {
             string mode = args.Length > 0 ? args[0].ToLowerInvariant() : "--tray";
+            // --silent：开机自启用的静默托盘模式（只驻留通知区域，不弹出主窗口）
+            bool traySilent = (mode == "--silent");
+            if (traySilent) mode = "--tray";
             if (mode != "--tray") AttachConsoleOut();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -1638,14 +1654,26 @@ namespace UpsGuard
                 return 0;
             }
 
-            // 默认：托盘窗口
-            MainForm.HealAutoStartPath();
+            // 默认：托盘窗口（--silent 时只挂托盘，不显示主窗口）
             Dictionary<string, object> cfg2 = Cfg.Load(cfgPath, bootLog);
+            MainForm.HealAutoStartPath(Cfg.Bool(cfg2, "SilentStart"));
             UgRuntime rt2 = new UgRuntime();
             Engine.Init(rt2, cfg2, false, false);
-            MainForm form = new MainForm(cfg2, rt2, cfgPath, false);
+            MainForm form = new MainForm(cfg2, rt2, cfgPath, false, traySilent);
             form.StartRuntime();
-            Application.Run(form);
+            if (traySilent)
+            {
+                // ApplicationContext(form) / Application.Run(form) 都会把窗体显示出来；
+                // 这里用不带主窗体的空上下文跑消息循环，托盘图标与定时器照常工作，
+                // 双击托盘图标 ShowWindow() 才显示窗口。
+                // 预创建窗口句柄（不显示）：否则从未打开过窗口时托盘"退出"调用 Close()
+                // 不会触发 FormClosed，消息循环无法退出。
+                IntPtr preHandle = form.Handle;
+                ApplicationContext ctx = new ApplicationContext();
+                form.FormClosed += delegate { ctx.ExitThread(); };
+                Application.Run(ctx);
+            }
+            else Application.Run(form);
             return 0;
         }
     }

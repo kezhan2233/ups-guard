@@ -27,6 +27,7 @@ $Script:UgDefaults = [ordered]@{
     Notify                     = $true
     KeepAwakeWhileOnBattery    = $true
     AutoStart                  = $false
+    SilentStart                = $true
     ManageSleepSettings        = $false
     DisableHibernate           = $false
     PowerBackupStandbyAC       = -1
@@ -167,7 +168,7 @@ function Get-UgConfig {
         }
         $cfg[$k] = $v
     }
-    foreach ($k in @('ForceCloseApps','Notify','KeepAwakeWhileOnBattery','AutoStart','ManageSleepSettings','DisableHibernate','DryRun')) {
+    foreach ($k in @('ForceCloseApps','Notify','KeepAwakeWhileOnBattery','AutoStart','SilentStart','ManageSleepSettings','DisableHibernate','DryRun')) {
         if ($cfg[$k] -is [string]) { $cfg[$k] = ([string]$cfg[$k] -eq 'true') }
         else { $cfg[$k] = [bool]$cfg[$k] }
     }

@@ -1,6 +1,6 @@
-﻿# UpsGuard 绿色单文件版（v3.0.1）
+﻿# UpsGuard 绿色单文件版（v3.1.0）
 
-> 产物：`dist\UpsGuard.exe`（84992 字节，约 83 KB）＋ 免安装包 `dist\UpsGuard-Portable-3.0.1.zip`｜ 目标：.NET Framework 4.8（Win10 1903+ / Win11 自带）
+> 产物：`dist\UpsGuard.exe`（86016 字节，约 84 KB）＋ 免安装包 `dist\UpsGuard-Portable-3.1.0.zip`（约 49 KB）｜ 目标：.NET Framework 4.8（Win10 1903+ / Win11 自带）
 > 构建：`csharp\build.cmd`（调用系统自带 `csc.exe`，**不需要安装任何 SDK、不需要联网**）
 > 与 PS 版 v2.1.6 的 `config.json` 字段、日志格式、`cancel.flag` / `config.dirty` 协议、单实例锁名完全兼容。
 
@@ -18,6 +18,7 @@
 | 命令 | 作用 | 需要管理员 |
 |---|---|---|
 | 双击 / `UpsGuard.exe` | 托盘窗口（守护或只显示，取决于单实例锁） | 否 |
+| `UpsGuard.exe --silent` | 静默托盘：只驻留通知区域、不弹主窗口（开机自启写进 `HKCU\...\Run`）；双击托盘图标才显示窗口 | 否 |
 | `UpsGuard.exe --guard` | 无头守护循环（计划任务跑的就是它） | 否 |
 | `UpsGuard.exe --once` | 电源状态自检，绝不关机 | 否 |
 | `UpsGuard.exe --status` | 心跳/日志/会话0 判定守护是否在跑 | 否 |
@@ -39,14 +40,15 @@
 - 日志区升级为 RichTextBox：60 行尾部、按级别着色（OK 绿 / WARN 橙 / ERROR 红）；
 - 托盘图标随电量/市电实时重绘，`DestroyIcon` 配对释放；
 - 计划任务改用原生 `schtasks.exe` + XML 定义（不依赖 ScheduledTasks 模块，规避提权子进程 PSModulePath 缺系统路径的坑）；
-- 自启注册表路径自愈：exe 被移动后下次启动自动改写 Run 值。
+- 自启注册表路径自愈：exe 被移动后下次启动自动改写 Run 值；
+- **开机静默启动（v3.1.0）**：界面「系统与启动」新增「勾选=开机静默启动（只驻留托盘，不弹出本窗口）」（配置项 `SilentStart`，默认 `true`）。开机自启命令写作 `"…\UpsGuard.exe" --silent`，登录后只挂托盘不弹窗；手动双击 exe 仍正常开窗口；窗口点 X 仍是最小化到托盘，托盘右键「退出」才真正结束进程。自愈逻辑同时维护 `--silent` 参数，旧版写入的 Run 值下次启动自动补全。
 
 ## 4. 从 PS 版迁移（建议流程）
 
 1. 把 `dist\UpsGuard.exe` 复制到项目根目录（与 `config.json` 同级）；
 2. 先验证：`UpsGuard.exe --once`、`UpsGuard.exe --drill`；
 3. 切换守护：`UpsGuard.exe --install`（UAC 一次；会覆盖同名计划任务 UpsGuard，指向 exe `--guard`）；
-4. 复查：`UpsGuard.exe --status` 看心跳；日志出现 `==== UpsGuard v3.0.1 启动 ====`；
+4. 复查：`UpsGuard.exe --status` 看心跳；日志出现 `==== UpsGuard v3.1.0 启动 ====`；
 5. 回退：`UpsGuard.exe --uninstall` 后双击原 `Install-UpsGuard.cmd` 即回到 PS 版（旧版完整保留在 `backup\v2.1.5\` 与 `src\`）。
 
 迁移前 PS 版与 exe 版可共存：单实例锁同名，谁先拿锁谁守护，后者自动"只显示"。
@@ -59,7 +61,17 @@ csharp\build.cmd
 
 产物在 `dist\UpsGuard.exe`。源码单文件 `csharp\UpsGuard.cs`（C# 5 语法，适配系统自带 csc），DPI 声明在 `csharp\UpsGuard.manifest`。
 
-## 6. 已验证记录（v3.0.1）
+## 6. 已验证记录（v3.1.0）
+
+- `--preview` 离屏渲染（`tests\preview-310.png`，636×819）：新增复选框显示完整、无裁切；
+- `--silent` 启动（Win10 1909，2560×1600，125% 缩放）：进程存活约 33 MB、`MainWindowHandle=0`、可见顶层窗口数 0；托盘溢出区 UIA 识别到 `UpsGuard · 市电供电 · 电量 100%`；
+- 双击托盘图标 → 窗口弹出（可见窗口数 1）；真实点击窗口 X → `CloseReason=UserClosing` → 取消关闭并隐藏，进程存活、可见窗口 0；再次双击托盘图标可重新打开；
+- 托盘右键菜单 6 项正常，点「退出」→ `exiting=True` → 进程真正退出；
+- 自启注册表值：启动 `--silent` 后自动修正为 `"…\dist\UpsGuard.exe" --silent`；
+- 绿色包：`csharp\pack-portable.ps1` 产出 `dist\UpsGuard-Portable-3.1.0.zip`（50121 字节，exe 86016 字节，版本 3.1.0.0）。
+- 排错备注：`PostMessage(WM_CLOSE)` 会被 WinForms 识别为 `CloseReason.TaskManagerClosing`（按设计放行退出），不等价于点 X；点 X 走 `CloseReason.UserClosing`，会最小化到托盘。
+
+## 6.1 已验证记录（v3.0.1）
 
 - `--once`：市电/电量/续航/管理员判定正确；
 - `--drill`：AcLost → Counting×10 → Shutdown（DryRun 跳过）→ 正常退出，未执行任何关机；

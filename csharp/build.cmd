@@ -1,5 +1,5 @@
 @echo off
-rem UpsGuard v3.0.1 build - uses the in-box .NET Framework 4.8 csc (no SDK, no network)
+rem UpsGuard v3.1.0 build - uses the in-box .NET Framework 4.8 csc (no SDK, no network)
 setlocal
 cd /d "%~dp0"
 set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
